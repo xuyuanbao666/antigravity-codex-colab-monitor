@@ -5,3 +5,5 @@
 3. **Preserve outputs before shutdown**: Before stopping a runtime, verify that any required outputs, metrics, plots, or model checkpoints have been retrieved via `colab_download_file`, saved locally, or written to Google Drive, because stopping a Colab runtime destroys its ephemeral VM disk.
 4. **Confirm zero burn rate**: After stopping, briefly report which runtime was stopped and confirm the updated Compute Units balance and burn rate (e.g. `0.00/hr`).
 5. **Right-size hardware when creating runtimes**: Prefer `CPU` for quick setup/debugging, `T4` or `L4` for standard GPU workloads, and only provision `A100` when the task genuinely requires higher VRAM or compute.
+
+6. **Account isolation**: Select only the explicitly requested `colab-<profile>` MCP server; if ambiguous ask. Never automatically rotate accounts, combine CU pools, or bypass provider limits. Check profile and obtain approval before billable provisioning.

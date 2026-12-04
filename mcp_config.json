@@ -1,15 +1,15 @@
 {
   "mcpServers": {
-    "colab-monitor": {
+    "colab-default": {
       "command": "uv",
       "args": [
         "--directory",
         "${PLUGIN_ROOT}/server",
         "run",
         "python",
-        "server.py",
-        "--data-dir",
-        "${PLUGIN_DATA}"
+        "profile_entry.py",
+        "--profile",
+        "default"
       ]
     }
   }

@@ -18,6 +18,7 @@ SERVER_DIR = Path(__file__).resolve().parent
 if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
 
+from account_profile import PROFILE, configure_profile, process_lock  # noqa: E402
 from alerts import (  # noqa: E402
     evaluate_alerts,
     mark_endpoint_active,
@@ -87,9 +88,9 @@ logging.basicConfig(
 logger = logging.getLogger("colab-monitor")
 
 DEFAULT_HTML_PATH = PLUGIN_ROOT / "ui" / "dist" / "dashboard.html"
-APP_URI = "ui://colab-monitor/dashboard.html"
+APP_URI = f"ui://colab-monitor-{PROFILE}/dashboard.html"
 
-mcp = MCPServer("colab-monitor")
+mcp = MCPServer(f"colab-{PROFILE}")
 
 engine = ColabEngine(
     get_credentials=load_credentials_silent,
@@ -158,8 +159,8 @@ PANE_META = {
     "ui": {"resourceUri": APP_URI},
     "com.google.antigravity/ui": {
         "entrypoints": [
-            {"type": "aux_pane", "title": "Colab Monitor"},
-            {"type": "global", "title": "Colab Monitor"},
+            {"type": "aux_pane", "title": f"Colab Monitor [{PROFILE}]"},
+            {"type": "global", "title": f"Colab Monitor [{PROFILE}]"},
         ]
     },
 }
@@ -368,6 +369,7 @@ def _collect_snapshot(
     history = get_console_history(settings)
     final_notice = notice or auto_notice
     return {
+        "profile": PROFILE,
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "cloud": cloud,
         "preferences": prefs,
@@ -395,7 +397,7 @@ def _error_result(message: str) -> types.CallToolResult:
 
 @mcp.resource(
     APP_URI,
-    name="Colab Monitor Dashboard",
+    name=f"Colab Monitor Dashboard [{PROFILE}]",
     mime_type="text/html;profile=mcp-app",
     meta={"ui": {"prefersBorder": False}},
 )
@@ -403,12 +405,16 @@ def dashboard_html() -> str:
     html_path = Path(os.environ.get("COLAB_MONITOR_APP_HTML", str(DEFAULT_HTML_PATH)))
     if not html_path.exists():
         return "<html><body><p>Colab Monitor UI bundle not found.</p></body></html>"
-    return html_path.read_text(encoding="utf-8")
+    html = html_path.read_text(encoding="utf-8")
+    marker = (f'<div style="padding:8px 12px;font:600 12px system-ui;'
+              f'border-bottom:1px solid #8885" role="status">Colab account profile: {PROFILE}</div>')
+    import re
+    return re.sub(r"(<body\b[^>]*>)", lambda m: m.group(1) + marker, html, count=1, flags=re.IGNORECASE)
 
 
 @mcp.tool(
     name="open_colab_monitor",
-    title="Colab Monitor",
+    title=f"Colab Monitor [{PROFILE}]",
     description="Open the standalone Google Colab Monitor & Direct Workbench dashboard showing Compute Units balance, hourly burn rate, monthly renewal countdown, active cloud runtimes, create/stop/restart controls, and built-in direct code execution console (no VS Code required).",
     meta=PANE_META,
 )
@@ -1197,8 +1203,8 @@ async def complete_colab_auth(code: str) -> types.CallToolResult:
     except (ValueError, RuntimeError) as exc:
         return _error_result(str(exc))
     except Exception as exc:
-        logger.warning("OAuth token exchange failed: %s", exc)
-        return _error_result(f"授权码验证失败：{exc}")
+        logger.warning("OAuth token exchange failed")
+        return _error_result("OAuth authorization failed; please retry locally.")
 
 
 @mcp.tool(
@@ -1208,7 +1214,10 @@ async def complete_colab_auth(code: str) -> types.CallToolResult:
     meta=APP_ONLY_META,
 )
 async def sign_out_colab() -> types.CallToolResult:
-    await asyncio.to_thread(sign_out)
+    try:
+        await asyncio.to_thread(sign_out)
+    except RuntimeError as exc:
+        return _error_result(str(exc))
     return _tool_result(
         await asyncio.to_thread(_collect_snapshot, "已退出 Google Colab 授权")
     )
@@ -1346,15 +1355,19 @@ async def stop_colab_assignment(endpoint: str) -> types.CallToolResult:
     return await stop_colab_runtime(endpoint)
 
 
-def main() -> None:
+def main(argv: Optional[list[str]] = None) -> None:
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--data-dir", dest="data_dir", default=None)
-    args, _ = parser.parse_known_args()
-    data_dir = args.data_dir or os.environ.get("COLAB_MONITOR_DATA_DIR")
-    if data_dir:
-        set_data_dir(data_dir)
-    check_and_notify_on_startup()
-    mcp.run(transport="stdio")
+    args, _ = parser.parse_known_args(argv)
+    root = args.data_dir or os.environ.get("COLAB_MONITOR_DATA_DIR")
+    path = configure_profile(root)
+    from filelock import Timeout
+    try:
+        with process_lock(path):
+            check_and_notify_on_startup()
+            mcp.run(transport="stdio")
+    except Timeout:
+        raise RuntimeError(f"Profile {PROFILE} is already open in another process.") from None
 
 
 if __name__ == "__main__":

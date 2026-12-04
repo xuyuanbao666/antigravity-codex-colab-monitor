@@ -23,7 +23,8 @@ from colab_cli.client import (
     shape_display_label,
 )
 from colab_cli.runtime import ColabRuntime
-from colab_cli.state import SessionState, StateStore
+from colab_cli.state import SessionState
+from profile_state import StateStore
 
 from engine_utils import (
     SPECS_PROBE_CODE,

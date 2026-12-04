@@ -7,7 +7,7 @@ from typing import Any
 
 def format_summary(snapshot: dict[str, Any]) -> str:
     cloud = snapshot["cloud"]
-    lines: list[str] = ["Colab Monitor Status:"]
+    lines: list[str] = [f"Colab Monitor Status [{snapshot.get('profile', 'default')}]:"]
     if cloud["authenticated"]:
         email = cloud.get("email") or "已登录"
         lines.append(f"- Google Account: {email}")

@@ -16,7 +16,8 @@ from nbformat.v4 import new_output
 from colab_cli.client import shape_display_label
 from colab_cli.contents import ContentsClient
 from colab_cli.runtime import ColabRuntime
-from colab_cli.state import SessionState, StateStore
+from colab_cli.state import SessionState
+from profile_state import StateStore
 from colab_cli.utils import is_terminal_error, render_display_data
 
 from engine_utils import (

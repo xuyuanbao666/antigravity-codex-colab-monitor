@@ -5,7 +5,10 @@ description: Standalone Google Colab controller & monitor (NO VS Code required).
 
 # Colab Monitor (Standalone Direct Mode — No VS Code Required)
 
-Use the `colab-monitor` MCP server tools directly for **all** Google Colab tasks. You do **NOT** need VS Code, `jupyter-agent-bridge`, or manual server creation:
+## Account selection
+Choose the user-specified named MCP profile before calling any tool. If ambiguous, ask which account. Never switch accounts automatically based on balance, merge quotas, or bypass resource limits. Verify profile status before any paid operation. Obtain user approval before provisioning billable resources. Keep outputs and shutdown scoped to the same profile.
+
+Use the explicitly selected `colab-<profile>` MCP server tools directly for **all** Google Colab tasks. You do **NOT** need VS Code, `jupyter-agent-bridge`, or manual server creation:
 - `colab-monitor` connects directly to Google Colab's backend API, Jupyter Kernel WebSocket, and Contents REST API using the user's saved Google OAuth token.
 - Calling `run_colab_code`, `run_colab_shell`, `run_colab_notebook`, `install_colab_packages`, or `colab_upload_file` **automatically provisions a Colab runtime** if none is currently running (`auto_create=True` by default), or automatically reuses/adopts an existing active runtime.
 - Kernel state (imports, variables, loaded models) **persists across consecutive calls** in the same session until `restart_colab_kernel` or `stop_colab_runtime` is called.
