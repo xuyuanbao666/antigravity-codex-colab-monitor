@@ -7,7 +7,8 @@ from typing import Any
 
 def format_summary(snapshot: dict[str, Any]) -> str:
     cloud = snapshot["cloud"]
-    lines: list[str] = [f"Colab Monitor Status [{snapshot.get('profile', 'default')}]:"]
+    profile = snapshot.get("profile", "default")
+    lines: list[str] = [f"Colab Monitor Status [{profile}]:"]
     if cloud["authenticated"]:
         email = cloud.get("email") or "已登录"
         lines.append(f"- Google Account: {email}")
@@ -87,7 +88,9 @@ def format_summary(snapshot: dict[str, Any]) -> str:
             )
     else:
         lines.append(
-            "- Google Account: Not signed in yet (open Colab Monitor panel to sign in with Google OAuth)."
+            "- Google Account: Not signed in yet. Use the Colab Monitor panel or run "
+            f"`profile_entry.py --profile {profile} --login` in a local terminal with the same data root "
+            "after closing the MCP worker."
         )
 
     if snapshot.get("notice"):

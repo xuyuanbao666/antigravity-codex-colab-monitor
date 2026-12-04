@@ -8,7 +8,7 @@
 
 ## 安装和授权
 
-安装 Git、uv、Python 3.12+（uv 可管理 Python）和可用的 OS keyring。Windows 优先考虑 WSL2 或原生系统的安全凭据后端；本版本未在真实 Windows 环境测试。不要使用明文凭据存储后端。
+安装 Git、uv、Python 3.12+（uv 可管理 Python）和可用的 OS keyring。原生 Windows 可使用 Windows 凭据管理器。不要使用明文凭据存储后端。
 
 ```sh
 git clone https://github.com/xuyuanbao666/antigravity-colab-monitor.git colab-monitor-multi
@@ -20,14 +20,28 @@ uv --directory server run python profile_entry.py --profile school --login
 
 授权时请在 Google 网页选择相应账号，授权码仅输入本机终端。不要向 AI、他人或 GitHub 提供授权码、token、cookie。原版全局凭据不会被迁移。每个 profile 名称使用 1–32 个小写字母、数字、下划线或短横线；不同账号使用不同名称。
 
-## Codex CLI
+## Codex 桌面版和 CLI
+
+先在本机终端为两个 profile 完成授权，再从项目根目录注册服务。Codex 桌面版和 CLI 共用这份 MCP 配置。
 
 ```sh
 python configure_profiles.py personal school --register-codex
 codex mcp list
 ```
 
-重启 Codex，明确指定 colab-personal 或 colab-school 服务。例如：“只读查询 colab-personal 的 get_colab_status，不申请实例。” 账号余额分开查看。付费 GPU 操作前确认所选账号和成本。
+重启 Codex 后，在聊天里指定服务，例如「分别用 `colab-personal` 和 `colab-school` 调用 `get_colab_status`，只查询余额和实例」。聊天可以直接调用 MCP 工具，图形面板需要宿主支持 MCP Apps。
+
+如果 `uv` 不在桌面应用的 `PATH` 中，或想指定数据位置，可以使用已经装好依赖的 Python 和绝对路径。以下是 Windows PowerShell 示例：
+
+```powershell
+$python = (Resolve-Path '.\server\.venv\Scripts\python.exe').Path
+$dataRoot = 'H:\Colab Monitor Data\codex'
+& $python .\server\profile_entry.py --profile personal --data-root $dataRoot --login
+& $python .\server\profile_entry.py --profile school --data-root $dataRoot --login
+& $python .\configure_profiles.py personal school --register-codex --python $python --data-root $dataRoot
+```
+
+终端登录和注册要使用同一个数据根目录。若要让 Codex 和 Antigravity 同时运行，请为它们指定不同的数据根目录，并在各自的 profile 中完成授权。Google 账号的 CU 和云端实例仍由该账号共享。
 
 ## Antigravity
 
@@ -41,7 +55,7 @@ python configure_profiles.py personal school --write-antigravity
 
 ## 注销和进程锁
 
-一个 profile 同时仅允许一个本地 MCP 进程，避免多个宿主互相覆盖实例记录。如需在 Antigravity 和 Codex 中使用同一 profile，先关闭占用它的宿主。不同 profile 可以独立运行。
+同一数据根目录下，一个 profile 同时仅允许一个本地 MCP 进程，避免多个宿主互相覆盖实例记录。终端授权前，先关闭或停用占用该 profile 的 MCP 服务。不同 profile 可以独立运行。
 
 确认已保存输出、释放云端实例，并关闭占用该 profile 的 MCP 服务后：
 
@@ -49,10 +63,10 @@ python configure_profiles.py personal school --write-antigravity
 uv --directory server run python profile_entry.py --profile school --logout
 ```
 
-退出授权删除该 profile 的 token，但保留 Google 账号绑定。不要上传本地 profile 目录或系统凭据。
+使用自定义数据根目录时，注销也要传入同一个 `--data-root`。退出授权删除该 profile 的 token，保留 Google 账号绑定。不要上传本地 profile 目录或系统凭据。
 
 ## 测试与限制
 
-这是源码预览版，未完成真实 OAuth、GPU、Colab CLI 依赖版本与 MCP 宿主的端到端测试。请先对两个合法账号执行只读余额查询，检查邮箱、CU、运行实例是否正确区分，再经明确确认使用付费 GPU。遇到账号或凭据错误时请停止操作，而不是绕过校验。
+这是源码预览版。Windows 已验证两个 MCP 进程能分别启动，真实 OAuth 与 GPU 任务尚未完成端到端测试。授权后可先对两个账号执行只读状态查询，核对邮箱、CU 和运行实例。
 
 保留上游的 MIT LICENSE。非 Google 官方产品。

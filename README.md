@@ -1,6 +1,6 @@
 # Colab Monitor Multi-Account Preview / 多账号预览版
 
-基于 [wanwandegit/antigravity-colab-monitor](https://github.com/wanwandegit/antigravity-colab-monitor) v0.6.0，保留 MIT 许可与原版功能，新增独立账号授权、具名 MCP 服务、独立会话和 CU 缓存。此分支为预览版，真实 OAuth、GPU、Codex 与 Antigravity 集成尚未验证。
+基于 [wanwandegit/antigravity-colab-monitor](https://github.com/wanwandegit/antigravity-colab-monitor) v0.6.0，保留 MIT 许可与原版功能，新增独立账号授权、具名 MCP 服务、独立会话和 CU 缓存。可接入 [Codex 桌面版和 CLI](MULTI_ACCOUNT.md#codex-桌面版和-cli) 以及 [Antigravity](MULTI_ACCOUNT.md#antigravity)。本版本仍为预览版，真实 Google OAuth 和 GPU 任务有待验证。
 
 **安装本分支请使用：**
 

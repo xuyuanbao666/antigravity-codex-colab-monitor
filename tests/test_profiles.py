@@ -189,6 +189,19 @@ class Tests(unittest.TestCase):
             configure_profiles.build_config(["alpha", "alpha"])
         self.assertEqual(configure_profiles.codex_args("beta")[-2:], ["--profile", "beta"])
 
+        python = self.root / "Python Runtime" / "python.exe"
+        data_root = self.root / "Codex Profile Data"
+        registration = configure_profiles.codex_args("beta", python=python, data_root=data_root)
+        self.assertEqual(registration, [
+            "codex", "mcp", "add", "colab-beta", "--", str(python),
+            str(SERVER / "profile_entry.py"), "--profile", "beta", "--data-root", str(data_root),
+        ])
+        worker = configure_profiles.build_config(
+            ["alpha"], python=python, data_root=data_root
+        )["mcpServers"]["colab-alpha"]
+        self.assertEqual(worker["command"], str(python))
+        self.assertEqual(worker["args"][-4:], ["--profile", "alpha", "--data-root", str(data_root)])
+
 
 if __name__ == "__main__":
     unittest.main()
