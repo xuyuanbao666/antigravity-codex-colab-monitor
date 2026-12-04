@@ -3,8 +3,8 @@
   "displayName": "Colab Monitor Multi-Account (Preview)",
   "description": "Standalone Google Colab workbench & runtime monitor for Antigravity (no VS Code required): auto-provision CPU/GPU/TPU runtimes, execute Python/Shell/Jupyter Notebooks directly over WebSocket, sync files, and track Compute Units balance & burn rate. Multi-account preview: independent named MCP profiles.",
   "version": "0.6.0",
-  "homepage": "https://github.com/xuyuanbao666/antigravity-colab-monitor/tree/multi-account-preview",
-  "repository": "https://github.com/xuyuanbao666/antigravity-colab-monitor",
+  "homepage": "https://github.com/xuyuanbao666/antigravity-codex-colab-monitor",
+  "repository": "https://github.com/xuyuanbao666/antigravity-codex-colab-monitor",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "打开 Colab Monitor 面板查看算力用量与直连控制台",

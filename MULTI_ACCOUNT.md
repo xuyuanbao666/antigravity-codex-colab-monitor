@@ -11,7 +11,7 @@
 安装 Git、uv、Python 3.12+（uv 可管理 Python）和可用的 OS keyring。原生 Windows 可使用 Windows 凭据管理器。不要使用明文凭据存储后端。
 
 ```sh
-git clone https://github.com/xuyuanbao666/antigravity-colab-monitor.git colab-monitor-multi
+git clone https://github.com/xuyuanbao666/antigravity-codex-colab-monitor.git colab-monitor-multi
 cd colab-monitor-multi
 uv --directory server sync
 uv --directory server run python profile_entry.py --profile personal --login
