@@ -45,17 +45,24 @@ jobs:
           import os, textwrap
           tag = os.environ["GITHUB_REF_NAME"]
           zip_name = os.environ["ZIP_NAME"]
+          repo_url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
           print(textwrap.dedent(f"""\
           ## Colab Monitor {tag}
 
-          面向 **Antigravity** 的独立 Google Colab 插件与可视化工作台（免 VS Code、自动按需建机、实时显存与算力监控、90 天过期提醒、动态机型计费、内置直连控制台、轻量设置与更新提醒）。
+          面向 **Antigravity** 和 **Codex** 的 Google Colab 多账号管理插件。
+
+          - Antigravity 可在面板内添加和移除自定义账号入口。支持 MCP 工具变更订阅的客户端会自动更新侧栏。
+          - Codex 桌面版和 CLI 可分别接入具名 MCP 服务，按账号查看余额、管理实例和执行代码。
+          - 各账号的 Google 授权和本地会话独立存放。移除入口会保留授权、数据以及云端实例。
 
           ### 快速安装
           - **方式一（推荐 Git，后续一键 `git pull` 升级）**：
             ```bash
-            git clone https://github.com/wanwandegit/antigravity-colab-monitor.git ~/.gemini/config/plugins/colab-monitor
+            git clone {repo_url}.git ~/.gemini/config/plugins/colab-monitor
             ```
           - **方式二（无需 Git）**：下载下方附件 `{zip_name}`，解压到 `~/.gemini/config/plugins/`（确保路径为 `~/.gemini/config/plugins/colab-monitor/plugin.json`）。
+
+          Antigravity 和 Codex 的注册、授权及 Windows 安装说明见 [多账号使用指南]({repo_url}/blob/{tag}/MULTI_ACCOUNT.md)。
           """))
           PY
 
