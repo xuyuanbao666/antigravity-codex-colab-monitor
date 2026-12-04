@@ -5,7 +5,7 @@
 **安装本分支请使用：**
 
 ```bash
-git clone --branch multi-account-preview https://github.com/xuyuanbao666/antigravity-colab-monitor.git colab-monitor-multi
+git clone https://github.com/xuyuanbao666/antigravity-colab-monitor.git colab-monitor-multi
 ```
 
 详细步骤请阅读 [MULTI_ACCOUNT.md](MULTI_ACCOUNT.md)。下方是保留的上游原版 README；其中的安装链接仅用于原版，不用于本分支。

@@ -30,7 +30,7 @@ UPDATE_RELEASE_API_URL = (
     "https://api.github.com/repos/xuyuanbao666/antigravity-colab-monitor/releases/latest"
 )
 UPDATE_PLUGIN_JSON_URL = (
-    "https://raw.githubusercontent.com/xuyuanbao666/antigravity-colab-monitor/multi-account-preview/plugin.json"
+    "https://raw.githubusercontent.com/xuyuanbao666/antigravity-colab-monitor/main/plugin.json"
 )
 UPDATE_CHECK_TTL_SEC = 12 * 3600
 UPDATE_RETRY_COOLDOWN_SEC = 10 * 60
