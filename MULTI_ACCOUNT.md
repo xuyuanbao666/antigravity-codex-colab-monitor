@@ -51,7 +51,13 @@ $dataRoot = 'H:\Colab Monitor Data\codex'
 python configure_profiles.py personal school --write-antigravity
 ```
 
-重启后，mcp_config.json 包含两个独立命名的 MCP 服务；调用所选服务的 open_colab_monitor 或 get_colab_status。每个面板有独立标题、resource URI 及 profile 标识。Antigravity 对多个 MCP App 入口的实际显示效果尚未验证；单页账号下拉切换和统一总览暂未实现。
+配置文件会包含两个独立命名的 MCP 服务。重启后，可在 Antigravity 中打开对应的面板，或调用所选服务的 `open_colab_monitor` 和 `get_colab_status`。每个面板有独立标题、resource URI 及 profile 标识。
+
+在任一 Colab Monitor 面板中点击「添加账号配置」，输入一个自定义名称（例如 `work`）并添加。名称以小写字母或数字开头，可以包含连字符和下划线，最多 32 个字符。插件会把新入口写入 Antigravity 的 `mcp_config.json`，已有入口会保留。重启 Antigravity 后打开 `Colab Monitor [work]`，再为它单独授权。需要更多账号时可重复添加。
+
+要移除入口，先打开另一个账号的面板，在「账号配置」中找到目标并点击「移除入口」，再确认。重启 Antigravity 后，该入口会从侧栏移除。Google 授权、账号数据和云端实例会保留，重新添加同名入口即可继续使用该配置。
+
+手动维护 `mcp_config.json` 时，每个 Colab MCP 服务的 `env` 需要设置 `COLAB_MONITOR_ANTIGRAVITY_CONFIG`，指向这份插件配置文件。项目生成的配置会自动设置该项。
 
 ## 注销和进程锁
 

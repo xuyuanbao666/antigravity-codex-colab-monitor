@@ -235,6 +235,16 @@ export interface AppState {
   authUrl: string | null;
   authBusy: boolean;
   authError: string | null;
+  profiles: {
+    enabled: boolean;
+    open: boolean;
+    current: string | null;
+    names: string[];
+    draft: string;
+    pending: "add" | "remove" | null;
+    confirmRemove: string | null;
+    feedback: { type: "success" | "error"; text: string } | null;
+  };
 
   toastMessage: string | null;
   toastType: "info" | "error" | "success";

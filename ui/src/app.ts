@@ -20,6 +20,7 @@ import type { ExecResult, Snapshot } from "./types.js";
 import { renderConsoleTab } from "./views/console.js";
 import { renderOnboarding } from "./views/onboarding.js";
 import { renderOverviewTab } from "./views/overview.js";
+import { renderProfilesPanel } from "./views/profiles.js";
 import { renderSettingsPanel, renderUpdatePopup } from "./views/settings.js";
 
 const app = new App({ name: "Colab Monitor", version: "0.6.0" }, {});
@@ -123,6 +124,107 @@ function openSettingsDrawer() {
   state.confirmingSignOut = false;
   state.showSettings = true;
   render();
+}
+
+function profileNames(value: unknown): string[] | undefined {
+  return Array.isArray(value) ? value.filter((name) => typeof name === "string") : undefined;
+}
+
+async function loadColabProfiles() {
+  try {
+    const res = await app.callServerTool({ name: "app_list_colab_profiles", arguments: {} });
+    const data = res.structuredContent;
+    const names = profileNames(data?.profiles);
+    if (res.isError || data?.ok !== true || data.enabled !== true || !names) return;
+    state.profiles.enabled = true;
+    state.profiles.current = typeof data.profile === "string" ? data.profile : null;
+    state.profiles.names = names;
+    const button = document.getElementById("btn-profile-panel");
+    if (button) button.hidden = false;
+  } catch {
+    // Other hosts and previous server versions can still use the Colab panel.
+  }
+}
+
+async function handleAddColabProfile() {
+  const profiles = state.profiles;
+  if (profiles.pending || profiles.confirmRemove || !profiles.enabled) return;
+
+  const profile = profiles.draft.trim();
+  let error = "";
+  if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(profile)) {
+    error = "请填写有效的本地配置名，长度为 1–32 个字符。";
+  } else if (/^(con|prn|aux|nul|(?:com|lpt)[1-9])$/.test(profile)) {
+    error = "这个名称由 Windows 保留，请换一个。";
+  } else if (profiles.names.includes(profile)) {
+    error = "这个账号配置已存在，请换一个名称。";
+  }
+  if (error) {
+    profiles.feedback = { type: "error", text: error };
+    render();
+    document.getElementById("profile-name-input")?.focus();
+    return;
+  }
+
+  profiles.pending = "add";
+  profiles.feedback = null;
+  render();
+  try {
+    const res = await app.callServerTool({ name: "app_add_colab_profile", arguments: { profile } });
+    const data = res.structuredContent;
+    const names = profileNames(data?.profiles);
+    if (res.isError || data?.ok !== true || !names) {
+      const detail = typeof data?.error === "string" ? ` ${data.error}` : " 请稍后重试。";
+      profiles.feedback = { type: "error", text: `添加账号配置失败。${detail}` };
+      return;
+    }
+    profiles.names = names;
+    profiles.draft = "";
+    profiles.feedback = {
+      type: "success",
+      text: `已添加 ${profile}。重新加载或重启 Antigravity 后，打开新面板完成 Google 授权。`,
+    };
+  } catch {
+    profiles.feedback = { type: "error", text: "添加账号配置失败。请稍后重试。" };
+  } finally {
+    profiles.pending = null;
+    render();
+  }
+}
+
+async function handleRemoveColabProfile() {
+  const profiles = state.profiles;
+  const profile = profiles.confirmRemove;
+  if (!profiles.enabled || profiles.pending || !profiles.current || !profile || profile === profiles.current) return;
+
+  profiles.pending = "remove";
+  profiles.feedback = null;
+  render();
+  try {
+    const res = await app.callServerTool({ name: "app_remove_colab_profile", arguments: { profile } });
+    const data = res.structuredContent;
+    const names = profileNames(data?.profiles);
+    if (res.isError || data?.ok !== true || !names) {
+      const detail = typeof data?.error === "string" ? ` ${data.error}` : " 请稍后重试。";
+      profiles.feedback = { type: "error", text: `移除入口失败。${detail}` };
+      return;
+    }
+    profiles.names = names;
+    profiles.confirmRemove = null;
+    profiles.feedback = {
+      type: "success",
+      text: `已移除 ${profile} 的入口。重新加载或重启 Antigravity 后，侧栏将更新。`,
+    };
+  } catch {
+    profiles.feedback = { type: "error", text: "移除入口失败。请稍后重试。" };
+  } finally {
+    profiles.pending = null;
+    const restoreFocus = profiles.open && document.activeElement === document.body;
+    render();
+    if (restoreFocus) {
+      document.getElementById(profiles.confirmRemove ? "btn-cancel-remove-profile" : "profile-name-input")?.focus();
+    }
+  }
 }
 
 function applySnapshotFromResult(result: any, silent = false) {
@@ -1016,6 +1118,11 @@ function render() {
           </div>
         </div>
         <div class="controls">
+          <button id="btn-profile-panel" type="button" class="btn btn-secondary btn-sm"
+            aria-expanded="${state.profiles.open}" ${state.profiles.open ? 'aria-controls="profiles-panel"' : ""}
+            ${state.profiles.enabled ? "" : "hidden"}>
+            ${ICONS.plus} 添加账号配置
+          </button>
           <button id="btn-refresh" class="btn btn-secondary btn-sm ${state.isRefreshing ? "is-spinning" : ""}" ${state.isRefreshing ? "disabled" : ""} title="立即刷新">
             ${ICONS.refresh}
           </button>
@@ -1025,6 +1132,8 @@ function render() {
           </button>
         </div>
       </header>
+
+      ${state.profiles.open ? renderProfilesPanel() : ""}
 
       ${tabsHtml}
 
@@ -1057,6 +1166,40 @@ function bindEvents() {
   const root = document.getElementById("app");
   if (!root) return;
 
+  document.getElementById("btn-profile-panel")?.addEventListener("click", () => {
+    state.profiles.open = !state.profiles.open;
+    if (!state.profiles.open && !state.profiles.pending) state.profiles.confirmRemove = null;
+    render();
+    document.getElementById(state.profiles.open ? "profile-name-input" : "btn-profile-panel")?.focus();
+  });
+  document.getElementById("profile-name-input")?.addEventListener("input", (e) => {
+    state.profiles.draft = (e.target as HTMLInputElement).value;
+  });
+  document.getElementById("profile-add-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void handleAddColabProfile();
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-remove-profile]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const { removeProfile } = button.dataset;
+      if (!removeProfile || state.profiles.pending || state.profiles.confirmRemove) return;
+      state.profiles.confirmRemove = removeProfile;
+      state.profiles.feedback = null;
+      render();
+      document.getElementById("btn-cancel-remove-profile")?.focus();
+    });
+  });
+  document.getElementById("btn-cancel-remove-profile")?.addEventListener("click", () => {
+    const profile = state.profiles.confirmRemove;
+    state.profiles.confirmRemove = null;
+    state.profiles.feedback = null;
+    render();
+    Array.from(root.querySelectorAll<HTMLButtonElement>("[data-remove-profile]"))
+      .find((button) => button.dataset.removeProfile === profile)?.focus();
+  });
+  document.getElementById("btn-confirm-remove-profile")?.addEventListener("click", () => {
+    void handleRemoveColabProfile();
+  });
   document.getElementById("btn-refresh")?.addEventListener("click", () => {
     void refreshNow(false);
   });
@@ -1560,6 +1703,7 @@ async function init() {
   if (ctx?.theme) applyDocumentTheme(ctx.theme);
   if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
   syncPolling();
+  void loadColabProfiles();
 }
 
 void init();

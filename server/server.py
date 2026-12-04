@@ -23,6 +23,11 @@ from alerts import (  # noqa: E402
     evaluate_alerts,
     mark_endpoint_active,
 )
+from antigravity_profiles import (  # noqa: E402
+    add_antigravity_profile,
+    list_antigravity_profiles,
+    remove_antigravity_profile,
+)
 from auth_adapter import (  # noqa: E402
     StateStore,
     begin_oauth_flow,
@@ -1167,6 +1172,66 @@ async def app_run_colab_code(
         )
     except Exception as exc:
         return _error_result(f"执行失败：{exc}")
+
+
+@mcp.tool(
+    name="app_list_colab_profiles",
+    title="List Colab Profiles",
+    description="List named Colab profiles in the explicitly configured Antigravity plugin.",
+    meta=APP_ONLY_META,
+)
+async def app_list_colab_profiles() -> types.CallToolResult:
+    try:
+        enabled, profiles = await asyncio.to_thread(list_antigravity_profiles)
+    except ValueError as exc:
+        return _error_result(str(exc))
+    except OSError:
+        return _error_result("无法读取 Antigravity 插件配置。")
+    payload: dict[str, Any] = {"ok": True, "enabled": enabled, "profiles": profiles}
+    if enabled:
+        payload["profile"] = PROFILE
+    return types.CallToolResult(
+        content=[types.TextContent(type="text", text="已读取 Colab 配置。")],
+        structuredContent=payload,
+    )
+
+
+@mcp.tool(
+    name="app_add_colab_profile",
+    title="Add Colab Profile",
+    description="Register a named Colab profile in the Antigravity plugin configuration.",
+    meta=APP_ONLY_META,
+)
+async def app_add_colab_profile(profile: str) -> types.CallToolResult:
+    try:
+        added, profiles = await asyncio.to_thread(add_antigravity_profile, profile)
+    except ValueError as exc:
+        return _error_result(str(exc))
+    except OSError:
+        return _error_result("无法写入 Antigravity 插件配置。")
+    return types.CallToolResult(
+        content=[types.TextContent(type="text", text=f"已添加 Colab 配置 {added}。")],
+        structuredContent={"ok": True, "profiles": profiles, "profile": added},
+    )
+
+
+@mcp.tool(
+    name="app_remove_colab_profile",
+    title="Remove Colab Profile",
+    description="Remove a named Colab service from the Antigravity plugin configuration.",
+    meta=APP_ONLY_META,
+)
+async def app_remove_colab_profile(profile: str) -> types.CallToolResult:
+    try:
+        removed, profiles = await asyncio.to_thread(remove_antigravity_profile, profile)
+    except ValueError as exc:
+        return _error_result(str(exc))
+    except OSError:
+        return _error_result("无法写入 Antigravity 插件配置。")
+    return types.CallToolResult(
+        content=[types.TextContent(type="text", text=f"已移除 Colab 配置 {removed}。")],
+        structuredContent={"ok": True, "profiles": profiles, "profile": removed},
+    )
 
 
 @mcp.tool(

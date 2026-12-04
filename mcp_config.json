@@ -10,7 +10,10 @@
         "profile_entry.py",
         "--profile",
         "default"
-      ]
+      ],
+      "env": {
+        "COLAB_MONITOR_ANTIGRAVITY_CONFIG": "${PLUGIN_ROOT}/mcp_config.json"
+      }
     }
   }
 }

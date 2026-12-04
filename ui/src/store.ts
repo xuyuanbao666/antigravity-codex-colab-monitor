@@ -34,6 +34,16 @@ export const state: AppState = {
   authUrl: null,
   authBusy: false,
   authError: null,
+  profiles: {
+    enabled: false,
+    open: false,
+    current: null,
+    names: [],
+    draft: "",
+    pending: null,
+    confirmRemove: null,
+    feedback: null,
+  },
 
   toastMessage: null,
   toastType: "info",

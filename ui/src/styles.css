@@ -129,6 +129,8 @@ html, body {
   flex-wrap: wrap;
 }
 
+#btn-profile-panel[hidden] { display: none; }
+
 /* Segmented Tabs */
 .tab-bar {
   display: grid;
@@ -205,6 +207,56 @@ html, body {
   font-size: 13.5px;
   font-weight: 650;
   letter-spacing: -0.01em;
+}
+
+.profiles-panel h2,
+.profile-list {
+  margin: 0;
+}
+
+.profile-list {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-list li {
+  padding: 5px 8px;
+  border: 1px solid var(--border-primary);
+  border-radius: 7px;
+  background: var(--bg-primary);
+  overflow-wrap: anywhere;
+}
+
+.profile-row,
+.profile-confirmation-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.profile-confirmation {
+  display: grid;
+  gap: 5px;
+  border-top: 1px solid var(--border-primary);
+  margin-top: 6px;
+  padding-top: 6px;
+}
+
+.profile-confirmation-actions {
+  justify-content: flex-end;
+}
+
+.profiles-panel form {
+  display: grid;
+  gap: 6px;
+}
+
+.profiles-panel .code-input {
+  min-width: min(150px, 100%);
 }
 
 .account-chip {

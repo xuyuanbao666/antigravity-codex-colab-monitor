@@ -44,7 +44,11 @@ def build_config(
         command, *args = worker_command(
             name, "${PLUGIN_ROOT}/server", python=python, data_root=data_root
         )
-        servers[f"colab-{name}"] = {"command": command, "args": args}
+        servers[f"colab-{name}"] = {
+            "command": command,
+            "args": args,
+            "env": {"COLAB_MONITOR_ANTIGRAVITY_CONFIG": "${PLUGIN_ROOT}/mcp_config.json"},
+        }
     return {"mcpServers": servers}
 
 
