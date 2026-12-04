@@ -24,6 +24,15 @@ import { renderProfilesPanel } from "./views/profiles.js";
 import { renderSettingsPanel, renderUpdatePopup } from "./views/settings.js";
 
 const app = new App({ name: "Colab Monitor", version: "0.6.0" }, {});
+const liveProfile = document.querySelector<HTMLMetaElement>('meta[name="colab-monitor-live-profile"]')?.content;
+
+function callPanelTool(request: Parameters<typeof app.callServerTool>[0]) {
+  if (liveProfile === undefined) return app.callServerTool(request);
+  return app.callServerTool({
+    name: "app_call_live_colab_profile",
+    arguments: { profile: liveProfile, tool: request.name, arguments: request.arguments ?? {} },
+  });
+}
 
 function showToast(msg: string, type: "info" | "error" | "success" = "info") {
   state.toastMessage = msg;
@@ -132,7 +141,7 @@ function profileNames(value: unknown): string[] | undefined {
 
 async function loadColabProfiles() {
   try {
-    const res = await app.callServerTool({ name: "app_list_colab_profiles", arguments: {} });
+    const res = await callPanelTool({ name: "app_list_colab_profiles", arguments: {} });
     const data = res.structuredContent;
     const names = profileNames(data?.profiles);
     if (res.isError || data?.ok !== true || data.enabled !== true || !names) return;
@@ -170,7 +179,7 @@ async function handleAddColabProfile() {
   profiles.feedback = null;
   render();
   try {
-    const res = await app.callServerTool({ name: "app_add_colab_profile", arguments: { profile } });
+    const res = await callPanelTool({ name: "app_add_colab_profile", arguments: { profile } });
     const data = res.structuredContent;
     const names = profileNames(data?.profiles);
     if (res.isError || data?.ok !== true || !names) {
@@ -182,7 +191,9 @@ async function handleAddColabProfile() {
     profiles.draft = "";
     profiles.feedback = {
       type: "success",
-      text: `已添加 ${profile}。重新加载或重启 Antigravity 后，打开新面板完成 Google 授权。`,
+      text: data.live === true
+        ? `已添加 ${profile}。请从 Antigravity 侧栏打开新面板，完成 Google 授权。`
+        : `已添加 ${profile}。重新加载或重启 Antigravity 后，打开新面板完成 Google 授权。`,
     };
   } catch {
     profiles.feedback = { type: "error", text: "添加账号配置失败。请稍后重试。" };
@@ -201,7 +212,7 @@ async function handleRemoveColabProfile() {
   profiles.feedback = null;
   render();
   try {
-    const res = await app.callServerTool({ name: "app_remove_colab_profile", arguments: { profile } });
+    const res = await callPanelTool({ name: "app_remove_colab_profile", arguments: { profile } });
     const data = res.structuredContent;
     const names = profileNames(data?.profiles);
     if (res.isError || data?.ok !== true || !names) {
@@ -213,7 +224,7 @@ async function handleRemoveColabProfile() {
     profiles.confirmRemove = null;
     profiles.feedback = {
       type: "success",
-      text: `已移除 ${profile} 的入口。重新加载或重启 Antigravity 后，侧栏将更新。`,
+      text: `已移除 ${profile} 的入口，侧栏会自动更新。`,
     };
   } catch {
     profiles.feedback = { type: "error", text: "移除入口失败。请稍后重试。" };
@@ -257,7 +268,7 @@ async function refreshNow(silent = false) {
   state.isRefreshing = true;
   if (!silent) render();
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "get_colab_status",
       arguments: {},
     });
@@ -336,7 +347,7 @@ async function handleSaveSettings(
       args.console_history_limit = Math.round(state.settingsHistoryLimitDraft);
     }
 
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "update_colab_monitor_settings",
       arguments: args,
     });
@@ -383,7 +394,7 @@ async function handleLoadFiles(path?: string, sessionOverride?: string) {
   state.filesSession = targetSession;
   render();
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "colab_list_files",
       arguments: { path: nextPath, session: targetSession },
     });
@@ -412,7 +423,7 @@ async function handleDeleteFile(remotePath: string) {
   state.confirmingDeleteFile = null;
   render();
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "colab_delete_file",
       arguments: { remote_path: remotePath, session: targetSession },
     });
@@ -438,7 +449,7 @@ async function handleCheckUpdate() {
   state.checkingUpdate = true;
   render();
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "check_colab_monitor_update",
       arguments: {},
     });
@@ -460,7 +471,7 @@ async function handleDismissUpdate(version: string) {
   state.dismissingUpdate = true;
   render();
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "dismiss_colab_update",
       arguments: { version },
     });
@@ -481,7 +492,7 @@ async function handleBeginAuth() {
   state.authError = null;
   render();
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "begin_colab_auth",
       arguments: {},
     });
@@ -519,7 +530,7 @@ async function handleCompleteAuth() {
   state.authError = null;
   render();
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "complete_colab_auth",
       arguments: { code },
     });
@@ -539,7 +550,7 @@ async function handleCompleteAuth() {
 
 async function handleSignOut() {
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "sign_out_colab",
       arguments: {},
     });
@@ -583,7 +594,7 @@ async function handleCreateRuntime() {
       args.startup_code = state.createStartupCodeDraft.trim();
     }
 
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "create_colab_runtime",
       arguments: args,
     });
@@ -612,7 +623,7 @@ async function handleInspectRuntime(endpointOrName: string) {
   state.probingEndpoint = endpointOrName;
   render();
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "inspect_colab_runtime",
       arguments: { session: endpointOrName },
     });
@@ -636,7 +647,7 @@ async function handleStopAssignment(endpoint: string) {
   state.confirmingStopEndpoint = null;
   render();
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "stop_colab_runtime",
       arguments: { endpoint_or_name: endpoint },
     });
@@ -659,7 +670,7 @@ async function handleRestartKernel(endpointOrName: string) {
   state.restartingEndpoint = endpointOrName;
   render();
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "restart_colab_kernel",
       arguments: { session: endpointOrName },
     });
@@ -687,7 +698,7 @@ function stopConsolePolling() {
 async function pollConsoleJob(jobId: string) {
   if (!state.consoleRunning || state.consoleJobId !== jobId) return;
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "app_poll_colab_job",
       arguments: { job_id: jobId },
     });
@@ -801,7 +812,7 @@ async function handleRunConsoleCode() {
   render();
 
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "app_start_colab_code",
       arguments: {
         code: trimmed,
@@ -842,7 +853,7 @@ async function handleInterruptConsole() {
   state.consoleInterrupting = true;
   render();
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "app_interrupt_colab_job",
       arguments: { job_id: state.consoleJobId },
     });
@@ -890,7 +901,7 @@ async function handleUploadPickedFile(file: File) {
   try {
     const buf = await file.arrayBuffer();
     const b64 = arrayBufferToBase64(buf);
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "app_upload_colab_file",
       arguments: {
         filename: file.name,
@@ -935,7 +946,7 @@ async function handleUploadLocalPath() {
   state.filesUploading = true;
   render();
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "colab_upload_file",
       arguments: {
         local_path: localPath,
@@ -969,7 +980,7 @@ async function handleDownloadRemoteFile(remotePath: string) {
   state.filesDownloadingPath = remotePath;
   render();
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "colab_download_file",
       arguments: {
         remote_path: remotePath,
@@ -999,7 +1010,7 @@ async function handleSaveBillingDay(dayValue: number, monthlyGrant = 0) {
   try {
     const args: Record<string, number> = { day_of_month: dayValue };
     if (monthlyGrant > 0) args.monthly_grant_units = monthlyGrant;
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "set_billing_day",
       arguments: args,
     });
@@ -1023,7 +1034,7 @@ async function refreshPricingNow() {
   state.isRefreshingPricing = true;
   render();
   try {
-    const res = await app.callServerTool({
+    const res = await callPanelTool({
       name: "refresh_colab_pricing",
       arguments: {},
     });

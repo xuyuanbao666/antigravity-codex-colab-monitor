@@ -4,10 +4,25 @@ import sys
 from copy import deepcopy
 
 import pytest
+from mcp.server.mcpserver import MCPServer
+from mcp.server.subscriptions import ToolsListChanged
 
 import antigravity_profiles
 import server
+from account_profile import process_lock
 from antigravity_profiles import CONFIG_ENV, PROFILE, SERVER_DIR
+
+
+@pytest.mark.asyncio
+async def test_live_add_leaves_an_existing_worker_in_charge_of_its_panel(tmp_path, monkeypatch):
+    profiles = tmp_path / "profiles"
+    existing = profiles / "existing"
+    existing.mkdir(parents=True)
+    monkeypatch.setattr(server, "get_data_dir", lambda: profiles / PROFILE)
+    monkeypatch.setattr(server, "live_router_active", True)
+    with process_lock(existing):
+        assert await server._show_live_panel("existing")
+        assert "existing" not in server.live_dashboards
 
 
 @pytest.fixture
@@ -34,6 +49,21 @@ async def test_config_management_requires_environment_opt_in(plugin_config, monk
     assert (await server.app_add_colab_profile("school")).is_error
     assert (await server.app_remove_colab_profile("school")).is_error
     assert not plugin_config.exists()
+
+
+@pytest.mark.asyncio
+async def test_sidebar_watcher_requires_environment_opt_in(monkeypatch):
+    called = False
+
+    async def watch(_server):
+        nonlocal called
+        called = True
+
+    monkeypatch.delenv(CONFIG_ENV, raising=False)
+    monkeypatch.setattr(server, "_watch_dashboard_entry", watch)
+    async with server._server_lifespan(server.mcp):
+        await asyncio.sleep(0)
+    assert not called
 
 
 @pytest.mark.asyncio
@@ -153,3 +183,61 @@ async def test_remove_profile_preserves_data_and_other_entries(plugin_config, tm
     readded = await server.app_add_colab_profile("extra-profile")
     assert not readded.is_error
     assert json.loads(plugin_config.read_text(encoding="utf-8")) == original
+
+
+@pytest.mark.asyncio
+async def test_sidebar_entry_is_withdrawn_and_restored_on_valid_config_changes(
+    plugin_config, monkeypatch,
+):
+    worker = MCPServer(PROFILE)
+    worker.add_tool(server.get_colab_status)
+    server._register_dashboard_tool(worker)
+    dashboard_name = server.DASHBOARD_TOOL
+    original_tool = next(tool for tool in await worker.list_tools() if tool.name == dashboard_name)
+
+    args = [str(SERVER_DIR / "profile_entry.py"), "--profile", PROFILE]
+    present = {"mcpServers": {f"colab-{PROFILE}": worker_config(sys.executable, args, plugin_config)}}
+    absent = {"mcpServers": {}}
+    plugin_config.write_text(json.dumps(present), encoding="utf-8")
+
+    observed = asyncio.Queue()
+    config_state = antigravity_profiles.antigravity_profile_configured
+    loop = asyncio.get_running_loop()
+
+    def record_config_state():
+        configured = config_state()
+        loop.call_soon_threadsafe(observed.put_nowait, configured)
+        return configured
+
+    async def wait_for_observation(expected):
+        async with asyncio.timeout(3):
+            while (await observed.get()) is not expected:
+                pass
+
+    changes = asyncio.Queue()
+    unsubscribe = server.subscriptions.subscribe(changes.put_nowait)
+    monkeypatch.setattr(server, "antigravity_profile_configured", record_config_state)
+    monkeypatch.setattr(server, "PROFILE_POLL_INTERVAL", 0.02)
+    try:
+        async with server._server_lifespan(worker):
+            await wait_for_observation(True)
+            plugin_config.unlink()
+            await wait_for_observation(None)
+            plugin_config.write_text('{"mcpServers": {"colab-other": null}}', encoding="utf-8")
+            await wait_for_observation(None)
+            assert changes.empty()
+            assert any(tool.name == dashboard_name for tool in await worker.list_tools())
+
+            plugin_config.write_text(json.dumps(absent), encoding="utf-8")
+            assert isinstance(await asyncio.wait_for(changes.get(), timeout=3), ToolsListChanged)
+            assert {tool.name for tool in await worker.list_tools()} == {
+                "get_colab_status", "app_call_live_colab_profile",
+            }
+
+            plugin_config.write_text(json.dumps(present), encoding="utf-8")
+            assert isinstance(await asyncio.wait_for(changes.get(), timeout=3), ToolsListChanged)
+            restored = next(tool for tool in await worker.list_tools() if tool.name == dashboard_name)
+            assert restored == original_tool
+            assert changes.empty()
+    finally:
+        unsubscribe()

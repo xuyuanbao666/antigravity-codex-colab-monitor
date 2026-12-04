@@ -301,7 +301,7 @@ dev = [
 requires-dist = [
     { name = "filelock", specifier = ">=3.12" },
     { name = "google-colab-cli", specifier = ">=0.8.0,<1.0.0" },
-    { name = "mcp", specifier = ">=1.25.0" },
+    { name = "mcp", specifier = ">=2.3.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24.0" },
     { name = "requests", specifier = ">=2.31.0" },

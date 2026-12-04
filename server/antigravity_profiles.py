@@ -138,9 +138,13 @@ def _named_profiles(servers: dict[str, Any], plugin_dir: Path) -> list[str]:
                 raise ValueError("Antigravity 插件配置包含无效的 Colab 配置名称。") from exc
             _profile_arg(entry, profile, plugin_dir)
             profiles.append(profile)
+    return sorted(profiles)
+
+
+def _require_current_profile(profiles: list[str]) -> list[str]:
     if PROFILE not in profiles:
         raise ValueError("Antigravity 插件配置中找不到当前 Colab 服务。")
-    return sorted(profiles)
+    return profiles
 
 
 def list_antigravity_profiles() -> tuple[bool, list[str]]:
@@ -148,7 +152,24 @@ def list_antigravity_profiles() -> tuple[bool, list[str]]:
     if path is None:
         return False, []
     _, servers = _read_config(path)
-    return True, _named_profiles(servers, path.parent)
+    return True, _require_current_profile(_named_profiles(servers, path.parent))
+
+
+def antigravity_configured_profiles() -> list[str] | None:
+    """Read the configured aliases, or keep the previous state on a read error."""
+    try:
+        path = _config_path()
+        if path is None:
+            return None
+        _, servers = _read_config(path)
+        return _named_profiles(servers, path.parent)
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
+def antigravity_profile_configured() -> bool | None:
+    profiles = antigravity_configured_profiles()
+    return PROFILE in profiles if profiles is not None else None
 
 
 def _validate_requested_profile(profile: str) -> str:
@@ -173,7 +194,8 @@ def _edit_config() -> Iterator[tuple[dict[str, Any], list[str], Path]]:
     try:
         with FileLock(str(lock_path), timeout=5):
             config, servers = _read_config(path)
-            yield servers, _named_profiles(servers, path.parent), path.parent
+            profiles = _require_current_profile(_named_profiles(servers, path.parent))
+            yield servers, profiles, path.parent
             atomic_write_json(path, config)
     except Timeout as exc:
         raise ValueError("Antigravity 插件配置正在被另一个进程更新，请稍后重试。") from exc

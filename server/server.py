@@ -3,16 +3,21 @@
 import argparse
 import asyncio
 import base64
+import hashlib
 import logging
 import os
+import re
 import sys
 import uuid
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from filelock import Timeout
 from mcp import types
 from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.subscriptions import InMemorySubscriptionBus, ToolsListChanged
 
 SERVER_DIR = Path(__file__).resolve().parent
 if str(SERVER_DIR) not in sys.path:
@@ -24,7 +29,10 @@ from alerts import (  # noqa: E402
     mark_endpoint_active,
 )
 from antigravity_profiles import (  # noqa: E402
+    CONFIG_ENV,
     add_antigravity_profile,
+    antigravity_configured_profiles,
+    antigravity_profile_configured,
     list_antigravity_profiles,
     remove_antigravity_profile,
 )
@@ -50,6 +58,7 @@ from formatters import (  # noqa: E402
     format_notebook_summary,
     format_summary,
 )
+from live_profile_worker import LIVE_CHILD_ENV, LiveProfileWorker, LiveProfileWorkerError  # noqa: E402
 from pricing import (  # noqa: E402
     build_merged_catalog,
     load_pricing_catalog,
@@ -94,8 +103,62 @@ logger = logging.getLogger("colab-monitor")
 
 DEFAULT_HTML_PATH = PLUGIN_ROOT / "ui" / "dist" / "dashboard.html"
 APP_URI = f"ui://colab-monitor-{PROFILE}/dashboard.html"
+DASHBOARD_TOOL = "open_colab_monitor"
+LIVE_APP_URI = "ui://colab-monitor-live/{profile}/dashboard.html"
+PROFILE_POLL_INTERVAL = 0.5
+subscriptions = InMemorySubscriptionBus()
+live_dashboards: dict[str, str] = {}
+live_workers: dict[str, LiveProfileWorker] = {}
+live_router_active = False
 
-mcp = MCPServer(f"colab-{PROFILE}")
+
+async def _watch_dashboard_entry(server: MCPServer) -> None:
+    visible = any(tool.name == DASHBOARD_TOOL for tool in await server.list_tools())
+    while True:
+        configured = await asyncio.to_thread(antigravity_profile_configured)
+        if configured is not None and configured != visible:
+            if configured:
+                _register_dashboard_tool(server)
+            else:
+                server.remove_tool(DASHBOARD_TOOL)
+            visible = configured
+            await subscriptions.publish(ToolsListChanged())
+        if live_dashboards:
+            await _withdraw_removed_live_panels(server)
+        await asyncio.sleep(PROFILE_POLL_INTERVAL)
+
+
+@asynccontextmanager
+async def _server_lifespan(server: MCPServer):
+    global live_router_active
+    if not os.environ.get(CONFIG_ENV) or os.environ.get(LIVE_CHILD_ENV):
+        yield
+        return
+    server.add_tool(
+        app_call_live_colab_profile,
+        name="app_call_live_colab_profile",
+        description="Forward a dashboard action to the named local Colab profile.",
+        meta=APP_ONLY_META,
+    )
+    live_router_active = True
+    watcher = asyncio.create_task(_watch_dashboard_entry(server))
+    try:
+        yield
+    finally:
+        live_router_active = False
+        watcher.cancel()
+        with suppress(asyncio.CancelledError):
+            await watcher
+        for worker in live_workers.values():
+            await worker.close()
+        live_workers.clear()
+        for name in live_dashboards.values():
+            server.remove_tool(name)
+        live_dashboards.clear()
+        server.remove_tool("app_call_live_colab_profile")
+
+
+mcp = MCPServer(f"colab-{PROFILE}", subscriptions=subscriptions, lifespan=_server_lifespan)
 
 engine = ColabEngine(
     get_credentials=load_credentials_silent,
@@ -407,24 +470,134 @@ def _error_result(message: str) -> types.CallToolResult:
     meta={"ui": {"prefersBorder": False}},
 )
 def dashboard_html() -> str:
+    return _render_dashboard(PROFILE)
+
+
+def _render_dashboard(profile: str, live: bool = False) -> str:
     html_path = Path(os.environ.get("COLAB_MONITOR_APP_HTML", str(DEFAULT_HTML_PATH)))
     if not html_path.exists():
         return "<html><body><p>Colab Monitor UI bundle not found.</p></body></html>"
     html = html_path.read_text(encoding="utf-8")
     marker = (f'<div style="padding:8px 12px;font:600 12px system-ui;'
-              f'border-bottom:1px solid #8885" role="status">Colab account profile: {PROFILE}</div>')
-    import re
+              f'border-bottom:1px solid #8885" role="status">Colab account profile: {profile}</div>')
+    if live:
+        marker = f'<meta name="colab-monitor-live-profile" content="{profile}">' + marker
     return re.sub(r"(<body\b[^>]*>)", lambda m: m.group(1) + marker, html, count=1, flags=re.IGNORECASE)
 
 
-@mcp.tool(
-    name="open_colab_monitor",
-    title=f"Colab Monitor [{PROFILE}]",
-    description="Open the standalone Google Colab Monitor & Direct Workbench dashboard showing Compute Units balance, hourly burn rate, monthly renewal countdown, active cloud runtimes, create/stop/restart controls, and built-in direct code execution console (no VS Code required).",
-    meta=PANE_META,
-)
 async def open_colab_monitor() -> types.CallToolResult:
     return _tool_result(await asyncio.to_thread(_collect_snapshot))
+
+
+def _register_dashboard_tool(server: MCPServer) -> None:
+    server.add_tool(
+        open_colab_monitor,
+        name=DASHBOARD_TOOL,
+        title=f"Colab Monitor [{PROFILE}]",
+        description=(
+            "Open the standalone Google Colab Monitor & Direct Workbench dashboard showing "
+            "Compute Units balance, hourly burn rate, monthly renewal countdown, active cloud runtimes, "
+            "create/stop/restart controls, and built-in direct code execution console (no VS Code required)."
+        ),
+        meta=PANE_META,
+    )
+
+
+_register_dashboard_tool(mcp)
+
+
+def live_dashboard_html(profile: str) -> str:
+    if profile not in live_dashboards:
+        return "<html><body><p>此账号面板已移除。</p></body></html>"
+    return _render_dashboard(profile, live=True)
+
+
+if os.environ.get(CONFIG_ENV) and not os.environ.get(LIVE_CHILD_ENV):
+    mcp.resource(LIVE_APP_URI, name="Live Colab Monitor Dashboard", mime_type="text/html;profile=mcp-app")(
+        live_dashboard_html
+    )
+
+
+async def _show_live_panel(profile: str) -> bool:
+    if not live_router_active:
+        return False
+    if profile in live_dashboards:
+        return True
+    if profile not in live_workers and await asyncio.to_thread(_profile_worker_is_running, profile):
+        # A dedicated worker will restore its own dashboard when it sees the config.
+        return True
+
+    async def open_panel() -> types.CallToolResult:
+        return await app_call_live_colab_profile(profile, DASHBOARD_TOOL, {})
+
+    name = f"open_live_{hashlib.sha256(profile.encode()).hexdigest()[:12]}"
+    title = f"Colab Monitor [{profile}]"
+    mcp.add_tool(
+        open_panel,
+        name=name,
+        title=title,
+        description=f"Open the Google Colab dashboard for the {profile} account profile.",
+        meta={
+            "ui": {"resourceUri": LIVE_APP_URI.format(profile=profile)},
+            "com.google.antigravity/ui": {"entrypoints": [{"type": "global", "title": title}]},
+        },
+    )
+    live_dashboards[profile] = name
+    await subscriptions.publish(ToolsListChanged())
+    return True
+
+
+def _profile_worker_is_running(profile: str) -> bool:
+    path = get_data_dir().parent / profile
+    if not path.is_dir() or path.is_symlink():
+        return False
+    try:
+        with process_lock(path):
+            return False
+    except Timeout:
+        return True
+    except OSError:
+        return False
+
+
+async def _withdraw_removed_live_panels(server: MCPServer) -> None:
+    configured = await asyncio.to_thread(antigravity_configured_profiles)
+    if configured is None:
+        return
+    removed = live_dashboards.keys() - set(configured)
+    if not removed:
+        return
+    for profile in removed:
+        server.remove_tool(live_dashboards.pop(profile))
+    await subscriptions.publish(ToolsListChanged())
+    for profile in removed:
+        worker = live_workers.get(profile)
+        if worker is not None and profile not in live_dashboards:
+            await worker.close()
+            if live_workers.get(profile) is worker:
+                live_workers.pop(profile)
+
+
+async def app_call_live_colab_profile(
+    profile: str, tool: str, arguments: dict[str, Any]
+) -> types.CallToolResult:
+    config_path = os.environ.get(CONFIG_ENV)
+    if not config_path or profile not in live_dashboards:
+        return _error_result("该账号入口已移除或尚未加载。")
+    worker = live_workers.get(profile)
+    if worker is None:
+        worker = LiveProfileWorker(profile, get_data_dir().parent.parent, config_path)
+        live_workers[profile] = worker
+    try:
+        result = await worker.call_tool(tool, arguments)
+    except LiveProfileWorkerError as exc:
+        return _error_result(str(exc))
+    payload = result.structured_content
+    if tool == "app_add_colab_profile" and not result.is_error and payload and payload.get("ok"):
+        added = payload.get("profile")
+        if isinstance(added, str) and await _show_live_panel(added):
+            result.structured_content = {**payload, "live": True}
+    return result
 
 
 @mcp.tool(
@@ -1209,9 +1382,12 @@ async def app_add_colab_profile(profile: str) -> types.CallToolResult:
         return _error_result(str(exc))
     except OSError:
         return _error_result("无法写入 Antigravity 插件配置。")
+    payload: dict[str, Any] = {"ok": True, "profiles": profiles, "profile": added}
+    if await _show_live_panel(added):
+        payload["live"] = True
     return types.CallToolResult(
         content=[types.TextContent(type="text", text=f"已添加 Colab 配置 {added}。")],
-        structuredContent={"ok": True, "profiles": profiles, "profile": added},
+        structuredContent=payload,
     )
 
 
@@ -1426,10 +1602,10 @@ def main(argv: Optional[list[str]] = None) -> None:
     args, _ = parser.parse_known_args(argv)
     root = args.data_dir or os.environ.get("COLAB_MONITOR_DATA_DIR")
     path = configure_profile(root)
-    from filelock import Timeout
     try:
         with process_lock(path):
-            check_and_notify_on_startup()
+            if not os.environ.get(LIVE_CHILD_ENV):
+                check_and_notify_on_startup()
             mcp.run(transport="stdio")
     except Timeout:
         raise RuntimeError(f"Profile {PROFILE} is already open in another process.") from None
